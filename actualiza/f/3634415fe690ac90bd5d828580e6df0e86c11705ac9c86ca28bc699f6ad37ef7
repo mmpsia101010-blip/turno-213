@@ -1,0 +1,55 @@
+TURNO 213 - Juego de terror en tres partes (PC, navegador con WebGL 2 o app de Windows)
+
+Para jugar en tu PC hace falta un servidor local (las texturas no cargan abriendo el archivo con doble clic):
+  python -m http.server 8000    y luego abre http://localhost:8000
+
+js/realismo.js    sombras blandas, reflejos, luz indirecta, haces, niebla y relieve
+js/materiales.js  carga modelos y texturas, y les pone polvo, humedad y desgaste
+js/marcas.js      rotulos y marcas inventadas
+js/mundo.js       el plano: tiendas, pasillos, choques y caminos
+js/tiendas.js     cada tienda por dentro
+js/detalles.js    muebles y objetos sueltos
+js/zonas.js       aparcamiento, cine, supermercado, guarderia, pasillo que se repite y oficinas
+js/ajenos.js      neveras que se abren y maquinas
+js/propios.js     modelos hechos por codigo: comida, neveras, maquinas
+js/coches.js      los coches del aparcamiento
+js/mecanismos.js  palancas, puertas y piezas que se mueven al usarlas
+js/entrada.js     animacion de entrada y portada
+js/abajo.js       las zonas de debajo: tuneles, hotel, salon y azotea
+js/cocinas.js     las cocinas
+js/criaturas.js   criaturas con huesos: el Cocinero y el Revisor
+js/jefes.js       el Botones, los invitados y Don Baltasar
+js/partes.js      las reglas y misiones de debajo, y el paso de una parte a otra
+js/monstruos.js   huesos, sangre y los tres que rondan: El Goteo, La Mitad y El Flaco
+js/plantas.js     ascensor, recuerdos de Sara, acertijos y cuaderno de cosas raras
+js/miedo.js       cordura, La Interferencia, silencios, pasos que copian y apariciones
+js/maniquies.js   maniquies rigidos que se deslizan
+js/sonido.js      sonido en 3D y musica por capas
+js/idioma.js      traduce los textos al pintarlos (español e ingles); las voces siguen en español
+js/ingles.js      los textos en ingles, uno por linea
+js/mandos.js      teclas y raton a tu gusto, y mando
+js/graficos.js    ajustes graficos y analisis del PC
+js/partidas.js    las seis cintas de guardado y las dificultades
+js/piezas.js      linterna, fusibles, chapas y demas objetos en 3D
+js/mochila.js     mochila para colocar, girar e inspeccionar cosas
+js/encargos.js    encargos, zonas secretas y finales
+js/muda.js        la tienda que se traspasa (seis interiores) y las señales del aparcamiento
+js/extras.js      camara de fotos, telefonos, la que imita a Sara, coche, ayudas del principio y traspaso de partidas
+js/maquina.js     Guarda 77, la maquina recreativa
+js/logros.js      logros y linternas que se ganan
+js/susto.js       la cara del que te atrapa y el televisor sin señal
+js/juego.js       jugador, historia, patrullas, El Encargado (jefe) y guardado
+js/datos/         modelos preparados en Blender, empaquetados
+snd/              sonidos y voces
+tex/              texturas
+audio/            programas que generan voces y sonidos
+blender/          programas que preparan modelos, ropa y texturas
+
+CREDITOS
+Maniquies: cuerpo base de MakeHuman (CC0).
+Fotos de personas: inventadas y hechas en Blender con piel, pelo y ropa de MakeHuman (CC0). Nadie es real.
+Tiendas, muebles, neveras, comida, coches, maquinas, el Cocinero y el Revisor: hechos para este juego.
+Esqueleto: BodyParts3D, (c) The Database Center for Life Science (CC BY 4.0), modificado por open-anatomy-3d (https://github.com/MervinR07/open-anatomy-3d, CC BY 4.0) y colocado en postura para este juego.
+Fruta escaneada: YCB Object and Model Set, de Calli, Singh, Walsman, Srinivasa, Abbeel y Dollar (CC BY 4.0, https://www.ycbbenchmarks.com), simplificada, oscurecida y ensuciada para este juego.
+Sonidos: Kenney, OpenGameArt y Freesound (CC0). Voces: sintéticas, con Gemini (Google).
+Letras: Google Fonts. Motor 3D: three.js (MIT).
