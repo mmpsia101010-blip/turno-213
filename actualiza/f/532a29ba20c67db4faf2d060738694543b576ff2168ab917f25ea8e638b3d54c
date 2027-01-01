@@ -1,0 +1,64 @@
+// Las dos criaturas de carne de la primera parte: el Cocinero y la que vive en el túnel. Tienen huesos y se mueven andando, no deslizándose.
+const CRIATURAS = ['cocinero', 'revisor'];
+class Criatura extends Maniqui {
+  constructor(escena, x, z, nombre, despierta, o = {}) {
+    super(escena, x, z, nombre, despierta, o); this.g.remove(this.b); this.b = new THREE.Object3D(); this.criatura = true;
+    const h = this.h = {}; for (const b of this.a.skeleton.bones) h[b.name] = b; this.a.frustumCulled = false; Object.assign(this, { ph: 0, v: 0, furia: 0, cuatro: 0, oye: 0, golpe: 0, boca: 0, gesto: '', lx: x, lz: z, t: azar() * 20, mx: 0, my: 0 });
+    // la zancada sale del largo de las piernas, para que los pies no patinen
+    this.L1 = h.rodL.userData.r.length(); this.L2 = h.pieL.userData.r.length(); this.bajo = ['L', 'R'].map(s => -(h['muslo' + s].userData.r.y + h['rod' + s].userData.r.y + h['pie' + s].userData.r.y));
+    const hm = Criatura.baba ||= new THREE.MeshStandardMaterial({ color: '#cfd0c8', roughness: .04, transparent: true, opacity: .38, depthWrite: false }), hg = Criatura.hilo ||= (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 6, 26), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = .5 - p.getY(i), q = t * 2 - 1, r = .0005 + .0024 * Math.abs(q) ** 6 + .0011 * Math.exp(-(((t - .4) / .03) ** 2)); p.setXYZ(i, p.getX(i) * r, -t, p.getZ(i) * r); } g.computeVertexNormals(); return g; })();
+    this.hilos = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(hg, hm); h['hiloA' + i].add(m); m.frustumCulled = false; return { m, a: h['hiloA' + i], b: h['hiloB' + i], corto: [1, .45, 1, .6][i] }; });
+    if (nombre === 'revisor') { const c = this.brillo = new THREE.Mesh(new THREE.SphereGeometry(.026, 18, 14), new THREE.MeshBasicMaterial({ color: '#ff5a30' })); c.scale.y = 1.5; h.luz.add(c); const v = new THREE.Mesh(new THREE.SphereGeometry(.037, 20, 16), new THREE.MeshStandardMaterial({ color: '#a01208', emissive: '#ff2a10', emissiveIntensity: .5, transparent: true, opacity: .45, roughness: .15, depthWrite: false })); v.scale.y = 1.35; h.luz.add(v); }
+  }
+  detalle(x, z) { this.g.visible = Math.hypot(this.x - x, this.z - z) < 44; this.a.visible = true; }
+  // giro de un hueso respecto a su descanso, en radianes. x positivo: cabecea hacia delante; en brazos y piernas, hacia atrás
+  gira(n, x = 0, y = 0, z = 0) { this.h[n].rotation.set(x, y, z); }
+  anda(...a) { super.anda(...a); this.g.rotation.z = 0; }
+  vive(dt, o = {}) {
+    const p = Math.hypot(this.x - this.lx, this.z - this.lz); this.lx = this.x; this.lz = this.z; const k = q => Math.min(1, dt * q), v = p > 1 ? 0 : Math.min(7, p / Math.max(dt, .001)); this.v += (v - this.v) * k(9); this.t += dt; for (const q of ['furia', 'cuatro', 'oye', 'boca']) this[q] += ((o[q] || 0) - this[q]) * k(q === 'boca' ? 10 : 4); this.golpe = Math.max(0, this.golpe - dt * 1.7); this.mx += ((o.mx || 0) - this.mx) * k(5); this.my += ((o.my || 0) - this.my) * k(5);
+    this.pasoAhora = p > 1 ? 0 : p; this[this.nombre === 'cocinero' ? 'cocina' : 'acecha'](); this.saliva();
+  }
+  // piernas: el muslo va y viene, la rodilla solo se dobla al adelantar el pie. Devuelve cuánto baja la cadera para que un pie toque siempre el suelo
+  piernas(A, rod, extra = 0, dobla = 0) {
+    const an = Math.min(1, this.v / .5), L = this.L1 + this.L2; this.ph += this.pasoAhora * PI / (2 * L * Math.sin(Math.max(.15, A))); let m = -9;
+    ['L', 'R'].forEach((s, i) => { const f = this.ph + i * PI, a = -Math.sin(f) * A * an + extra, b = Math.max(0, Math.cos(f)) * rod * an + dobla; this.gira('muslo' + s, a); this.gira('rod' + s, b); this.gira('pie' + s, -(a + b) * .8 + Math.max(0, -Math.sin(f + .5)) * .25 * an); const u = this.h['rod' + s].userData.r, w = this.h['pie' + s].userData.r, g = this.gPel || 0, y = q => (r, t) => r.y * Math.cos(t) - r.z * Math.sin(t), Y = y(); m = Math.max(m, -(Y(this.h['muslo' + s].userData.r, g) + Y(u, g + a) + Y(w, g + a + b)) - this.bajo[i]); });
+    const h = this.h.pelvis, r = h.userData.r; h.position.set(r.x, r.y + m, r.z); return an;
+  }
+  cocina() {
+    const t = this.t, f = this.furia, an = this.piernas(.34 + .16 * Math.min(1, this.v / 3.4), .75, 0, .05), s = Math.sin(this.ph), g = this.golpe, ch = g > .5 ? (1 - g) * 2 : g * 2, re = Math.sin(t * 1.5), es = this.oye; this.gira('pelvis', 0, -s * .10 * an, -s * .075 * an); this.gira('vientre', .03 + re * .018 + f * .10 + ch * .22, 0, s * .06 * an); this.gira('pecho', re * .022 + f * .06 + ch * .15, s * .16 * an - ch * .25, s * .03 * an);
+    // ladea la cabeza para oír: de golpe, se queda quieto, y otra vez
+    const lad = Math.sin(Math.floor(t * .9) * 2.4) * .5; this.la = (this.la || 0) + (lad * es - (this.la || 0)) * .09; this.gira('cuello', -.04 - f * .1, this.mx * .4 + this.la * .4, this.la * .25); this.gira('cabeza', -f * .16 + Math.sin(t * 2.1) * .02 - ch * .1, this.mx * .6 + this.la * .5, this.la * .5 + (f > .3 ? Math.sin(t * 17) * .03 : 0)); this.gira('boca', -.10 + Math.sin(t * 1.1) * .05 + f * .22 + this.boca * .42);
+    const al = f * .95 + (g > 0 ? (g > .5 ? -.9 : 1.1) * ch : 0); this.gira('brazoR', -al * 1.1 + s * .10 * an, 0, -f * .25); this.gira('codoR', -f * .75 - Math.max(0, al) * .2); this.gira('manoR', -f * .25 + re * .03); this.gira('brazoL', -s * .32 * an - f * .55, 0, .04 + f * .12); this.gira('codoL', -.10 - f * .55 - Math.max(0, -s) * .2 * an); this.gira('manoL', re * .05); this.gira('clavR', 0, 0, f * .10); this.gira('dedosL', 0); this.gira('dedosR', 0);
+  }
+  acecha() {
+    const t = this.t, q = this.cuatro, f = this.furia, re = Math.sin(t * 1.9); this.gPel = 1.02 * q; const an = this.piernas(.40 + .20 * Math.min(1, this.v / 3.6), .95, -1.02 * q - .55 * q, .95 * q + .06), s = Math.sin(this.ph), c = Math.cos(this.ph), h = this.h, no = 1 - q; h.pelvis.rotation.set(this.gPel, -s * .12 * an, -s * .06 * an * no); this.gira('vientre', .10 * q + re * .02 + this.boca * -.05, 0, s * .05 * an); this.gira('pecho', .06 * q + re * .025, s * .16 * an, s * .10 * q * an);
+    const tic = Math.sin(t * .8) > .93 ? Math.sin(t * 60) * .10 : 0; this.gira('cuello', -.42 * q - .10 * this.oye, this.mx * .45, tic * .5); this.gira('cabeza', -.62 * q - .10 * f + re * .02, this.mx * .55 + tic, Math.sin(t * .63) * .10 * no + tic + (f > .5 ? Math.sin(t * 23) * .03 : 0)); this.gira('boca', -.16 + .05 * Math.sin(t * 1.4) + f * .30 + this.boca * .40);
+    for (const [l, k] of [['L', 1], ['R', -1]]) { const a = k * s, u = k * c; this.gira('brazo' + l, a * .30 * an * no + q * (-.98 + .42 * a * an) - this.oye * .10, 0, k * (.05 + .10 * q + .02 * re)); this.gira('codo' + l, -.05 - Math.max(0, a) * .25 * an * no + q * (-.10 - Math.max(0, u) * .55 * an)); this.gira('mano' + l, .05 * re - q * .75, 0, 0); this.gira('dedos' + l, Math.sin(t * 2.3 + k) * .16 * no - q * .35); this.gira('clav' + l, 0); }
+    // el farol va siempre un poco tarde, como un péndulo
+    const pe = Math.sin(t * 2.2) * .09 + Math.sin(this.ph * 2) * .10 * an; h.tallo1.rotation.set(-.25 * this.oye - .55 * q + pe * .4, tic * -.6 - this.mx * .3, Math.sin(t * 1.3) * .07); h.tallo2.rotation.set(-.30 * this.oye + pe * .7, 0, Math.sin(t * 1.7 + 1) * .10); h.luz.rotation.set(pe * -1.2 + .5 * q, 0, Math.sin(t * 1.7) * -.14);
+  }
+  saliva() { this.a.updateWorldMatrix(true, true); const w = Criatura.w ||= new THREE.Vector3(), e = this.a.scale.y; for (const { m, a, b, corto } of this.hilos) { w.setFromMatrixPosition(b.matrixWorld); a.worldToLocal(w); const l = w.length(); m.scale.set(1, l * corto, 1); m.quaternion.setFromUnitVectors(Criatura.abajo ||= new THREE.Vector3(0, -1, 0), w.normalize()); m.visible = l < .22; } }
+  punto(n, v) { return v.setFromMatrixPosition(this.h[n].matrixWorld); }
+  // ---- la cara de la muerte: de pie, encima de ti, con la mandíbula desencajada ----
+  cara() { Object.assign(this, { furia: 0, cuatro: 0, oye: 0, golpe: 0, boca: 0, v: 0, mx: 0, my: 0 }); this.g.rotation.set(0, 0, 0); this.pasoAhora = 0; this.gPel = 0; this[this.nombre === 'cocinero' ? 'cocina' : 'acecha'](); this.g.updateMatrixWorld(true); const v = this.punto('fauces', new THREE.Vector3()); this.g.worldToLocal(v); return v.divideScalar(this.a.scale.y); }
+  grita(a, t) { this.t += .016; this.boca = a; this.furia = a * .9; this.golpe = 0; this.pasoAhora = 0; this[this.nombre === 'cocinero' ? 'cocina' : 'acecha'](); const h = this.h; h.cabeza.rotation.z += Math.sin(t * 47) * .07 * a; h.cabeza.rotation.y += Math.sin(t * 39) * .06 * a; if (h.tallo1) h.tallo1.rotation.x -= .9; this.saliva(); const C = Caras.c; if (C?.viva) { const v = this.punto('fauces', Criatura.f ||= new THREE.Vector3()); this.g.worldToLocal(v); C.zf += (v.z / this.a.scale.y - C.zf) * .5; C.ym += (v.y / this.a.scale.y - C.ym) * .5; } }
+}
+
+// Leo, visto desde fuera: solo sale en los monitores de Seguridad y en la película del cine. Anda, se agacha y mira igual que el jugador en ese momento.
+class Doble extends THREE.Group {
+  constructor() {
+    super(); const a = this.a = Modelos.malla('c_leo'), h = this.h = {}; this.add(a); for (const b of a.skeleton.bones) h[b.name] = b; Object.assign(this, { ph: 0, v: 0, lx: 0, lz: 0, lt: 0, cab: 0 });
+    this.L1 = h.rodL.userData.r.length(); this.L2 = h.pieL.userData.r.length(); this.bajo = ['L', 'R'].map(s => -(h['muslo' + s].userData.r.y + h['rod' + s].userData.r.y + h['pie' + s].userData.r.y));
+    // la linterna: cristal encendido, resplandor y un haz corto
+    const l = this.lente = new THREE.Group(), cr = new THREE.Mesh(new THREE.CircleGeometry(.021, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.3) })), t = lienzo(64, 64, g => { const d = g.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, 'rgba(255,240,205,1)'); d.addColorStop(.3, 'rgba(255,225,170,.32)'); d.addColorStop(1, 'rgba(255,220,160,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64); }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(.34);
+    const g = new THREE.CylinderGeometry(.021, .62, 2.6, 28, 1, true), c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < g.attributes.position.count; i++) c.fill(g.attributes.position.getY(i) > 0 ? 1 : 0, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.translate(0, -1.3, 0); g.rotateX(-PI / 2); const k = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffe9bd', vertexColors: true, transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); l.add(cr, s, k); h.foco.add(l);
+  }
+  gira(n, x = 0, y = 0, z = 0) { this.h[n].rotation.set(x, y, z); }
+  // copia al jugador: sitio, giro, paso, altura y mirada
+  sigue(j, t) {
+    const dt = Math.max(.001, Math.min(.2, t - this.lt)), dx = j.x - this.lx, dz = j.z - this.lz, p = Math.hypot(dx, dz), salto = p > 1.5, k = q => Math.min(1, dt * q); this.lt = t; this.lx = j.x; this.lz = j.z; const s = Math.sin(j.yaw), c = Math.cos(j.yaw), atras = dx * s + dz * c > p * .3; this.pasoAhora = salto ? 0 : atras ? -p : p; this.v += ((salto ? 0 : Math.min(6, p / dt)) - this.v) * k(9);
+    this.position.set(j.x, j.suelo || 0, j.z); this.rotation.y = j.yaw + PI; const ag = Math.max(0, Math.min(1, (1.65 + (j.suelo || 0) - j.alto) / .7)), co = Math.min(1, this.v / 4.5), an = Criatura.prototype.piernas.call(this, .36 + .26 * co, .8 + .5 * co, -.95 * ag, 1.75 * ag), f = Math.sin(this.ph), r = Math.sin(t * 1.4), mira = Math.max(-1, Math.min(1, j.pitch || 0));
+    this.gira('pelvis', 0, -f * .08 * an, -f * .035 * an); this.gira('vientre', .04 + .10 * co + .28 * ag + r * .008, 0, f * .03 * an); this.gira('pecho', .03 * co + .16 * ag + r * .012, f * .11 * an, 0); this.gira('cuello', -.10 * co - .2 * ag - mira * .3, 0, 0); this.gira('cabeza', -.04 * co - .18 * ag - mira * .4, Math.sin(t * .7) * .05, 0);
+    this.gira('brazoL', -f * (.34 + .3 * co) * an, 0, .02); this.gira('codoL', -.12 - (.25 + .75 * co) * an * .7); this.gira('manoL', 0); this.gira('brazoR', -mira * .6 + f * .07 * an - .12 * ag, 0, 0); this.gira('codoR', -.06 - mira * .2 + r * .01); this.gira('manoR', 0); this.lente.visible = !!j.luz && j.pila > 0;
+  }
+}

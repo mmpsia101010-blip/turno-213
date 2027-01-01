@@ -1,0 +1,32 @@
+// Logros: valen para todas las partidas. Algunos traen una linterna distinta, que se elige en la misma pantalla.
+const LINTERNAS = {
+  serie: { n: 'La de siempre', d: 'Luz normal, gasto normal.', c: '#fff0d2', i: 1, a: 1, g: 1 },
+  ambar: { n: 'La del acomodador', d: 'Luz ámbar y abierta. Alumbra más ancho y algo menos lejos.', c: '#ffbe6a', i: .92, a: 1.28, g: .95, cuerpo: '#6a3f1c' },
+  fria: { n: 'Foco de obra', d: 'Blanca y muy fuerte. Gasta más pilas.', c: '#dcecff', i: 1.45, a: .92, g: 1.3, cuerpo: '#b8902c' },
+  verde: { n: 'La de la máquina', d: 'Verde de pantalla vieja. Alumbra menos y casi no gasta.', c: '#8dffb0', i: .82, a: 1.05, g: .6, cuerpo: '#2f5a3c' },
+  roja: { n: 'Luz de revelado', d: 'Roja. Se ve poco, pero encendida te oyen peor.', c: '#ff5a3c', i: .78, a: 1.1, g: .8, sigilo: .78, cuerpo: '#7a1f16' },
+  negra: { n: 'Luz negra', d: 'Violeta. Enseña lo que hay escrito sin gastar carrete.', c: '#a884ff', i: .85, a: 1.05, g: 1.1, uv: 1, cuerpo: '#3a2a5a' },
+  dorada: { n: 'La del último turno', d: 'Dorada. Clava a los maniquíes un poco antes.', c: '#ffdf8a', i: 1.15, a: 1.08, g: .85, fija: .8, cuerpo: '#b98d42' },
+};
+const LOGROS = [
+  // clave, nombre, cómo se consigue, linterna que regala, se enseña siempre
+  ['turno', 'Primer día', 'Coge el walkie y empieza el turno.'], ['clavos', 'Quietecitos', 'Deja clavados a diez maniquíes.'], ['calladito', 'De puntillas', 'Sube la persiana central sin que te atrapen ni una vez.'], ['cabina', 'Ocupado', 'Escápate tres veces escondiéndote.'], ['cine', 'Fila siete', 'Pon la película en el cine.', 'ambar'],
+  ['pena', 'La voz de Peña', 'Encuentra sus cuatro cintas.'], ['doce', 'Relevo', 'Devuelve las doce chapas.', 'fria'], ['patos', 'Al agua', 'Devuelve los siete patos a la fuente.'], ['par', 'El par completo', 'Devuélvele a Sara las dos zapatillas.'], ['raras', 'Buen ojo', 'Apunta doce cosas raras.'],
+  ['foto1', 'No estaba ahí', 'Haz una foto a algo que no se ve.'], ['fotos', 'Revelado', 'Fotografía las doce cosas que no se ven.', 'roja'], ['guarda77', 'Guarda 77', 'Pásate la máquina de los recreativos.', 'verde'], ['caja', 'Tu cumpleaños', 'Abre la caja de premios.'], ['tienda', 'Se traspasa', 'Junta las seis tarjetas de la tienda que cambia.', 'negra'],
+  ['noesella', 'Esa no es Sara', 'Quédate quieto hasta que se canse de buscarte.'], ['telefono', 'Diga', 'Contesta seis llamadas de Don Baltasar.'], ['trato', 'Hombre de palabra', 'Cumple un trato con Don Baltasar.'], ['coche', 'Asiento de atrás', 'Escóndete en el coche de Sara.'],
+  ['final', 'Las seis de la mañana', 'Termina el turno.'], ['intacto', 'Sin un rasguño', 'Termínala sin que te atrapen.'], ['eterno', 'Turno Eterno', 'Termínala en la dificultad más alta.'], ['finales', 'Todas las salidas', 'Consigue todos los finales.', 'dorada'],
+];
+const Logros = {
+  cola: [], t: 0,
+  get luz() { if (this.L) return this.L; const k = Partidas.meta.linterna; return this.L = LINTERNAS[k] && this.abierta(k) ? LINTERNAS[k] : LINTERNAS.serie; }, get cual() { const k = Partidas.meta.linterna; return LINTERNAS[k] && this.abierta(k) ? k : 'serie'; },
+  hechos() { return Partidas.meta.logros || {}; }, abierta(k) { if (k === 'serie') return true; const l = LOGROS.find(q => q[3] === k); return !!l && !!this.hechos()[l[0]]; },
+  da(k) { const h = this.hechos(); if (h[k]) return false; const l = LOGROS.find(q => q[0] === k); if (!l) return false; Partidas.marca({ logros: { ...h, [k]: 1 } }); this.cola.push(l); return true; },
+  // los avisos salen de uno en uno
+  avanza(dt) { if (this.t > 0) { this.t -= dt; return; } const l = this.cola.shift(); if (!l) return; this.t = 5.4; const e = document.getElementById('apunte'); e.children[0].textContent = l[3] ? `Misión cumplida, y linterna nueva: ${LINTERNAS[l[3]].n}` : 'Misión cumplida'; e.children[1].textContent = l[1]; e.classList.remove('si'); void e.offsetWidth; e.classList.add('si'); Sonido.toca('encargo', { v: .7 }); },
+  elige(k) { if (!this.abierta(k)) return; Partidas.marca({ linterna: k }); this.L = null; this.pinta(); document.querySelector(`#listaLinternas [data-l="${k}"]`)?.focus(); this.alCambiar?.(); },
+  pinta() {
+    const h = this.hechos(), A = document.getElementById('listaLogros'), B = document.getElementById('listaLinternas'), el = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; }; A.textContent = B.textContent = ''; document.getElementById('cuentaLogros').textContent = `${LOGROS.filter(l => h[l[0]]).length} de ${LOGROS.length}`;
+    for (const l of LOGROS) { const e = el('div', '', h[l[0]] ? 'ok' : ''); e.append(el('strong', l[1]), el('span', l[2])); if (l[3]) e.append(el('small', 'Premio: ' + LINTERNAS[l[3]].n)); A.append(e); }
+    for (const k in LINTERNAS) { const L = LINTERNAS[k], si = this.abierta(k), b = el('button'); b.dataset.l = k; b.disabled = !si; b.setAttribute('aria-pressed', this.cual === k); const i = el('i'); i.style.setProperty('--l', L.c); const t = el('span'); t.append(el('strong', si ? L.n : 'Linterna sin conseguir'), el('span', si ? L.d : LOGROS.find(q => q[3] === k)[2])); b.append(i, t); b.onclick = () => { this.elige(k); Sonido.toca('clic', { v: .7 }); }; B.append(b); }
+  },
+};

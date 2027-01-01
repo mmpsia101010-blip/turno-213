@@ -1,0 +1,29 @@
+// La animación de entrada: el pasillo a oscuras, los que se acercan cuando se va la luz, la puerta y el rótulo.
+function Entrada(G) {
+  const E = { activa: false }, $ = id => document.getElementById(id), { j, mundo: M, escena } = G, caja = $('entrada'), linea = $('fraseEntrada'), logo = $('logoEntrada'), suave = k => k * k * (3 - 2 * k), entre = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  let t = 0, espera = false, hechas = new Set(), gente = [], quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const una = (k, a, f) => { if (t >= a && !hechas.has(k)) { hechas.add(k); f(); } }, corta = s => { for (const n of M.neones) n.corte = s; }, frase = s => { linea.classList.remove('si'); void linea.offsetWidth; linea.textContent = s; linea.classList.toggle('si', !!s); };
+  const pinta = c => { logo.innerHTML = ''; const h = document.querySelector('#inicio h1').cloneNode(true); logo.append(h); if (c) logo.classList.add(c); };
+  // al cargar: si ya se puede sonar, empieza sola; si no, espera la primera tecla
+  E.prepara = suena => { try { if (sessionStorage.entrada) return; sessionStorage.entrada = 1; } catch { } E.activa = true; caja.hidden = false; pinta(); j.luz = false; gente = [['m_desnudo2', 3.5, -20.5, .2], ['m_desnudo4', 5.5, -23, -.3], ['m_desnudo5', 4.4, -26, 0], ['m_novia', 3.2, -24.5, .35], ['m_desnudo3', 5.7, -27, -.4]].map(([n, x, z, g]) => { const m = Modelos.malla(n); m.position.set(x, 0, z); m.rotation.y = g; m.visible = false; m.userData = { x, z }; escena.add(m); return m; }); if (suena) E.empieza(); else { espera = true; caja.classList.add('espera'); } };
+  E.empieza = () => { espera = false; t = 0; hechas.clear(); caja.classList.remove('espera'); logo.className = ''; Sonido.inicia(); Sonido.animo({ calma: .7, tension: .1, caza: 0, jefe: 0, refugio: 0 }); };
+  E.pulsa = () => { if (!E.activa) return false; if (espera) E.empieza(); else if (t > .4) E.acaba(); return true; };
+  E.acaba = () => { if (!E.activa) return; E.activa = false; for (const m of gente) escena.remove(m); escena.remove(destello); gente = []; caja.classList.add('fuera'); setTimeout(() => { caja.hidden = true; }, 900); j.alto = 1.65; corta(0); };
+  const destello = new THREE.PointLight('#ffd9b0', 0, 4, 1.6); escena.add(destello);
+  // cada paso de luz los trae más cerca
+  const acerca = k => gente.forEach((m, i) => { m.visible = true; m.position.z = m.userData.z + k * (3.1 + i * .25); m.position.x = 4.4 + (m.userData.x - 4.4) * (1 - k * .12); });
+  E.avanza = dt => {
+    if (espera) { j.x = 0; j.z = -3; j.yaw = 0; j.pitch = 0; j.luz = false; return; } t += dt; const f = 1 - entre(t, .2, 2.4); let negro = f;
+    if (t < 4.6) { const k = suave(entre(t, 0, 4.8)); j.x = -.6 + k * .5; j.z = 4 - k * 7.4; j.alto = .75 + k * .55; j.yaw = .1 - k * .1; j.pitch = .1 - k * .06; }
+    else if (t < 10) { const k = entre(t, 4.6, 10); j.x = 4.35; j.z = -8.6 - k * 1.2; j.alto = 1.62; j.yaw = 0; j.pitch = -.02; }
+    una('f1', 1, () => frase('Gran Aurora. Cerrado desde hace dos años.')); una('p', 1.3, () => Sonido.varia('lejos_', 4, { v: 1.1, pan: -.6 })); una('f2', 4.5, () => frase('Entraron 212 personas.')); una('f3', 7.3, () => frase('No salió ninguna.'));
+    // tres apagones, y en cada uno han dado un paso
+    [[5.1, 0], [6.5, 1], [7.7, 2.1], [8.7, 3.3]].forEach(([a, k], i) => una('a' + i, a, () => { corta(quieto ? .3 : .42); Sonido.toca('fallo_luz', { v: .9 }); setTimeout(() => { if (E.activa) { acerca(k); Sonido.varia('toque', 9, { v: .9, pan: i % 2 ? .5 : -.5 }); } }, 180); }));
+    una('n', 9.7, () => { corta(6); frase(''); Sonido.toca('silueta', { v: .7 }); }); if (t > 9.7 && t < 10.7) { j.luz = false; negro = .82; }
+    una('s', 10.7, () => { const m = gente[2]; gente.forEach(q => q.visible = q === m); m.position.set(j.x + .02, 0, j.z - .86); m.rotation.y = 0; j.alto = 1.6; j.luz = false; corta(0); destello.position.set(j.x - .5, 1.25, j.z - .25); destello.intensity = 1.1; Sonido.toca('susto', { v: .8 }); });
+    if (t > 10.7 && t < 11.25) { j.pitch = .02; j.yaw = Math.sin(t * 90) * .006; negro = 0; } if (t >= 11.25) { negro = 1; destello.intensity = 0; }
+    una('c', 11.25, () => Sonido.toca('portazo', { v: 1.1 })); una('d', 12.3, () => { logo.classList.add('rendija'); Sonido.toca('puerta', { v: 1, r: .7 }); }); una('l', 13.9, () => { logo.classList.add('todo'); Sonido.toca('interruptor', { v: 1 }); Sonido.toca('fallo_luz', { v: .6, en: .15 }); }); una('g', 14.7, () => frase('Esta noche te toca a ti.')); una('v', 14.7, () => Sonido.toca('campanada', { v: .5 }));
+    caja.style.setProperty('--negro', negro.toFixed(3)); if (t > 17.4) E.acaba();
+  };
+  return E;
+}

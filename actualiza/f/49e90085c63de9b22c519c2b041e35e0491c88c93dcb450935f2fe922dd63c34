@@ -1,0 +1,21 @@
+// Idioma: todo el juego está escrito en español y aquí se traduce al pintarse. Las voces siguen en español.
+// En los textos, ‹usar› se cambia por la tecla o el botón que tenga puesto cada jugador.
+const Idioma = {
+  cual: 'es', EN: new Map(), reglas: [], faltan: new Set(), nodos: new WeakMap(), rot: a => a,
+  carga(texto) {
+    const L = s => s.replaceAll('\\n', '\n'); for (const l of texto.split('\n')) { const i = l.indexOf('=>'); if (i < 1) continue; const a = L(l.slice(0, i).trim()), b = L(l.slice(i + 2).trim()); if (a.includes('{}')) this.reglas.push([new RegExp('^' + a.split('{}').map(q => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^]+?)') + '$'), b, a.length]); else { this.EN.set(a, b); if (a.includes('\n') && !this.EN.has(a.split('\n')[0])) this.EN.set(a.split('\n')[0], b.split('\n')[0]); } }
+    this.reglas.sort((a, b) => b[2] - a[2]);
+  },
+  busca(s) {
+    if (!/\p{L}{2}/u.test(s)) return s; const E = this.EN, m = E.get(s); if (m !== undefined) return m; const de = s.match(/^(\d+) de (\d+)$/); if (de) return `${de[1]} of ${de[2]}`; for (const [r, b] of this.reglas) { const q = s.match(r); if (q) { let i = 1; return b.replace(/\{(\d?)\}/g, (_, n) => this.busca(q[n ? +n : i++])); } }
+    const g = s[0].toUpperCase() + s.slice(1); if (g !== s && E.has(g)) return E.get(g).toLowerCase(); if (/[:.]$/.test(s) && E.has(s.slice(0, -1))) return E.get(s.slice(0, -1)) + s.at(-1); this.faltan.add(s); return s;
+  },
+  t(s) { let r = s; if (this.cual === 'en') { const a = s.match(/^\s*/)[0], z = s.slice(a.length).match(/\s*$/)[0], c = s.slice(a.length, s.length - z.length); if (c) r = a + this.busca(c) + z; } return r.includes('‹') ? r.replace(/‹(\w+)›/g, (_, a) => { const k = this.rot(a); return this.cual === 'en' ? this.EN.get(k) ?? k : k; }) : r; },
+  nodo(n) { if (n.parentElement?.closest('[translate=no],script,style')) return; const v = n.data, q = this.nodos.get(n); if (q && q[1] === v) return; if (!/[\p{L}‹]/u.test(v)) return; const o = this.t(v); this.nodos.set(n, [v, o]); if (o !== v) n.data = o; },
+  atributo(e) { const v = e.getAttribute('aria-label'), q = e._es; if (!v || q && q[1] === v || e.closest('[translate=no]')) return; const o = this.t(v); e._es = [v, o]; if (o !== v) e.setAttribute('aria-label', o); },
+  rama(r) { if (r.nodeType === 3) return this.nodo(r); if (r.nodeType !== 1) return; const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); let n; while (n = w.nextNode()) this.nodo(n); if (r.hasAttribute('aria-label')) this.atributo(r); for (const e of r.querySelectorAll('[aria-label]')) this.atributo(e); },
+  // vuelve a escribir lo que ya está en pantalla: al cambiar de idioma, de teclas o de mando
+  todo() { document.documentElement.lang = this.cual; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; const l = []; while (n = w.nextNode()) l.push(n); for (const n of l) { const q = this.nodos.get(n); if (q && q[1] === n.data) { const o = this.t(q[0]); q[1] = o; if (n.data !== o) n.data = o; } else this.nodo(n); } for (const e of document.querySelectorAll('[aria-label]')) { const q = e._es; if (q && q[1] === e.getAttribute('aria-label')) { q[1] = this.t(q[0]); e.setAttribute('aria-label', q[1]); } else this.atributo(e); } },
+  pon(c) { this.cual = c === 'en' ? 'en' : 'es'; this.todo(); },
+  mira() { new MutationObserver(l => { for (const m of l) { if (m.type === 'characterData') this.nodo(m.target); else if (m.type === 'attributes') this.atributo(m.target); else for (const n of m.addedNodes) this.rama(n); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label'] }); },
+};

@@ -1,0 +1,21 @@
+// Maniquíes rígidos: no doblan ni una mano. Se deslizan enteros cuando nadie los mira.
+const CON_ROPA = ['chica', 'falda', 'vaquera', 'traje', 'camisa', 'rota', 'sucio', 'guarda'], SIN_ROPA = ['desnudo', 'desnudo2', 'desnudo3', 'desnudo4', 'desnudo5'];
+class Maniqui {
+  constructor(escena, x, z, nombre, despierta, o = {}) {
+    Object.assign(this, { x, z, cx: x, cz: z, nombre, despierta, y: o.y || 0, y0: o.y || 0, estado: 'quieto', memoria: 0, t: 0, t2: 0, susp: 0, visto: false, inversa: !!o.inversa, decorado: !!o.decorado, fase: azar() * 9 });
+    this.g = new THREE.Group(); this.a = Modelos.malla('m_' + nombre); this.b = Modelos.malla('b_' + nombre); this.b.visible = false; const e = o.e || entre(.97, 1.04); this.a.scale.setScalar(e); this.b.scale.setScalar(e); this.g.add(this.a, this.b);
+    this.base = o.base ?? azar() < .45; if (this.base) { this.a.position.y = this.b.position.y = .016; this.g.add(Modelos.malla('o_base')); } this.g.rotation.order = 'YXZ'; this.giro0 = o.giro || 0; this.g.rotation.y = this.giro0; this.g.position.set(x, this.y, z); escena.add(this.g);
+  }
+  detalle(x, z, M) { const d = Math.hypot(this.x - x, this.z - z); this.g.visible = d < 44 && (d < 3 || !M || M.seVe(this.x, this.z)); this.a.visible = d < 11; this.b.visible = !this.a.visible; }
+  casaYa() { this.dormido = 0; this.roza = 0; this.fijo = 0; this.x = this.cx; this.z = this.cz; this.y = this.y0; this.estado = 'quieto'; this.memoria = this.susp = this.t2 = 0; this.movido = false; this.g.rotation.set(0, this.giro0, 0); this.ys = Gradas.suelo(this.x, this.z); this.g.position.set(this.x, this.y + this.ys, this.z); }
+  lleva(x, z, haciaX, haciaZ) { this.dormido = 0; this.roza = 0; this.x = x; this.z = z; this.y = 0; this.ys = Gradas.suelo(x, z); this.g.position.set(x, this.ys, z); this.g.rotation.set(0, Math.atan2(haciaX - x, haciaZ - z), 0); this.movido = true; }
+  encara(x, z, dt = 9) { const q = Math.atan2(x - this.x, z - this.z) - this.g.rotation.y, a = Math.atan2(Math.sin(q), Math.cos(q)); this.g.rotation.y += Math.max(-dt * 2.5, Math.min(dt * 2.5, a)); }
+  anda(campo, mundo, vel, dt, otros) {
+    const { nx, C, ox, oz, libre } = mundo, c = mundo.celda(this.x, this.z); let s = c;
+    if (campo[c] < 0) { let m = 99; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const e = c + j * nx + i; if (campo[e] >= 0 && i * i + j * j < m) { m = i * i + j * j; s = e; } } if (m === 99) return; }
+    else { let bd = campo[c]; if (!bd) return; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const e = c + j * nx + i; if (campo[e] < 0 || (i && j && (!libre[c + i] || !libre[c + j * nx]))) continue; if (campo[e] < bd) { bd = campo[e]; s = e; } } }
+    const tx = ox + (s % nx + .5) * C, tz = oz + (Math.floor(s / nx) + .5) * C, dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz) || 1, p = Math.min(d, vel * dt), f = { x: this.x + dx / d * p, z: this.z + dz / d * p }; mundo.empuja(f, .22); if (!mundo.hueco(f.x, f.z, .2) && mundo.hueco(this.x, this.z, .2)) return; const X = f.x, Z = f.z; // si algo estorba, lo rodea: nunca lo cruza
+    for (const o of otros) if (o !== this) { const q = Math.hypot(o.x - X, o.z - Z); if (q < .7 && q < Math.hypot(o.x - this.x, o.z - this.z)) return; }
+    this.x = X; this.z = Z; this.y = Math.max(0, this.y - dt); this.fase += p; this.ys = (this.ys || 0) + (Gradas.suelo(X, Z) - (this.ys || 0)) * Math.min(1, dt * 9); this.g.position.set(X, this.y + this.ys, Z); this.g.rotation.z = Math.sin(this.fase * 7) * .012; // apenas un temblor al arrastrarse
+  }
+}

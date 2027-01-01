@@ -1,0 +1,58 @@
+// Lo que no se ve: cordura, silencios que cortan, pasos que copian los tuyos, apariciones de un instante y La Interferencia.
+function Miedo(G, MO, PL) {
+  const { j, mundo: M } = G, lim = (v, a, b) => Math.max(a, Math.min(b, v)), R = (a, b) => a + Math.random() * (b - a), $ = id => document.getElementById(id), gira = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const E = { cordura: 100, vela: 0, vaiven: 0, I: { fase: null, sig: R(110, 170), veces: 0 }, C: { n: 0, sig: 45 }, D: { fase: null, sig: 60 }, falso: null, tF: 30, tS: 40, tG: 0, bajo: 0 };
+  const figura = n => { const m = Modelos.malla(n); m.visible = false; m.castShadow = false; G.escena.add(m); return m; }, cara = figura('m_desnudo4'), figs = ['b_desnudo4', 'm_flaco', 'b_desnudo2', 'b_nina'].map(figura), falsos = ['b_desnudo', 'b_desnudo3'].map(figura), esf = new THREE.Sphere();
+  const cabe = (x, z, r = .3) => M.libre[M.celda(x, z)] && M.hueco(x, z, r) && M.ve(j.x, j.z, x, z), delante = (d, a) => [j.x - Math.sin(j.yaw + a) * d, j.z - Math.cos(j.yaw + a) * d], detras = d => { for (; d > .5; d -= .4) { const [x, z] = delante(-d, 0); if (M.ve(j.x, j.z, x, z)) return [x, z]; } return delante(-.5, 0); };
+  const tranquilo = () => G.H.f1 && G.H.emboscada !== 1 && !G.H.gen && !MO.k && !G.hayCaza && !G.enSegura() && !PL.segura() && !PL.enViaje() && !PL.ocupado() && !j.escondido && !G.apagon;
+  E.baja = v => { E.cordura = lim(E.cordura - v, 0, 100); };
+
+  // ---- cordura: la gastan la oscuridad y lo que ves; la devuelven la luz y la sala segura ----
+  function cordura(dt) {
+    if (!G.H.walkie) return; const H = G.H, cerca = M.luces.some(l => l.k > .5 && l.fuerza > 3 && l.d < 4.5), oscuro = (!j.luz || j.pila <= 0) && !cerca; let v = 0;
+    if (G.enSegura()) v = 9; else { if (oscuro) v -= j.escondido ? .5 : 1.5; else if (cerca && !G.hayCaza) v += .8; else if (E.cordura < 60 && !G.hayCaza) v += .3; if (G.hayCaza) v -= 1.3; if (E.I.fase === 'dura') v -= .8; }
+    E.cordura = lim(E.cordura + v * dt, 0, 100); const c = E.cordura, k = lim((55 - c) / 55, 0, 1); E.vela = k * (.42 + Math.sin(G.tiempo * 1.7) * .1); E.vaiven = k * Math.sin(G.tiempo * .8) * .035;
+    const B = $('cordura'); B.style.visibility = H.walkie ? '' : 'hidden'; B.classList.toggle('quieto', c > 97); B.classList.toggle('sinaire', c < 28); B.style.setProperty('--l', (c / 100).toFixed(3));
+    if (c < 45 && !H.avCor) { H.avCor = 1; G.dice('Leo', ['Me tiemblan las manos. Necesito luz, o volver a Seguridad un momento.']); }
+    // con la cabeza perdida ves cosas que no están
+    if (c < 50 && !E.falso && tranquilo() && (E.tF -= dt) <= 0) { E.tF = R(14, 30) * (.5 + c / 60); if (Math.random() < .35) Sonido.susurro(); else for (let i = 0; i < 20; i++) { const [x, z] = delante(R(7, 13), R(.6, 1.1) * (Math.random() < .5 ? 1 : -1)); if (!cabe(x, z, .35)) continue; const m = falsos[Math.random() * 2 | 0]; m.position.set(x, 0, z); m.rotation.y = Math.atan2(j.x - x, j.z - z); m.visible = true; E.falso = { m, t: 0 }; break; } }
+    if (E.falso) { const { m } = E.falso, d = Math.hypot(m.position.x - j.x, m.position.z - j.z), a = Math.abs(gira(Math.atan2(-(m.position.x - j.x), -(m.position.z - j.z)) - j.yaw)); E.falso.t += dt; if (a < .22) E.falso.m2 = (E.falso.m2 || 0) + dt; if (E.falso.m2 > .3 || d < 3 || E.falso.t > 14 || a > 2 && E.falso.t > 3) { if (a < 1.2) G.apaga(.16); m.visible = false; E.falso = null; } }
+    // a cero te desmayas un segundo y algo aprovecha
+    if (c <= 0 && !G.enSegura() && !j.escondido && !PL.enViaje()) { E.cordura = 38; Sonido.corte(2.6); G.apaga(2.4); G.tiembla(.5); Sonido.toca('bocanada', { solo: 1, en: 2.2, v: .8 }); MO.sig = Math.min(MO.sig, 4); }
+  }
+
+  // ---- pasos que copian los tuyos, y dan uno de más cuando paras ----
+  const pisa = (d, en, v) => { const [x, z] = detras(d); Sonido.varia('paso_' + M.superficie(x, z), 5, { x, z, y: .1, ref: 2.6, v, r: .86, en }); };
+  function copia(dt) {
+    const C = E.C, n = Math.floor(j.paso), v = Math.hypot(j.vx, j.vz); if (!C.n) { C.sig -= dt * (E.cordura < 50 ? 1.7 : 1); if (C.sig > 0 || !tranquilo() || E.I.fase || v < 1.5) return; C.n = Math.floor(R(7, 13)); C.p = n; C.q = 0; C.d = R(3.6, 5); return; }
+    if (!tranquilo()) { C.n = 0; C.sig = R(50, 95); return; }
+    if (n !== C.p) { C.p = n; C.q = 0; if (C.n > 1) { C.n--; C.d = Math.max(1.8, C.d - .22); pisa(C.d, .3, .75); } } else if (v < .3) { C.q += dt; if (C.q > .55) { pisa(Math.max(1.4, C.d - .6), 0, .95); pisa(Math.max(1.2, C.d - 1), .5, .8); C.n = 0; C.sig = R(55, 110); E.corta = .75; E.baja(5); } } if (C.n === 1 && v > 1) { C.n = 0; C.sig = R(55, 110); }
+  }
+
+  // ---- visto y no visto: la luz falla y, al volver, hay alguien. Dura menos de lo que tardas en creértelo ----
+  function destello(dt) {
+    const D = E.D; if (!D.fase) { if ((D.sig -= dt * (E.cordura < 50 ? 1.5 : 1)) > 0 || !tranquilo() || E.I.fase || !j.luz || j.pila <= 0) return; for (let i = 0; i < 24; i++) { const [x, z] = delante(R(5.5, 9.5), R(-.34, .34)); if (!cabe(x, z, .4)) continue; D.m = figs[Math.random() * figs.length | 0]; D.m.position.set(x, 0, z); D.m.rotation.y = Math.atan2(j.x - x, j.z - z); D.fase = 1; D.t = 0; G.apaga(.24); Sonido.toca('fallo_luz', { v: .7 }); Sonido.corte(1.3); return; } D.sig = 4; return; }
+    D.t += dt; if (D.fase === 1 && D.t > .2) { D.m.visible = true; D.fase = 2; } if (D.fase === 2 && D.t > .46) { G.apaga(.22); D.fase = 3; } if (D.fase === 3 && D.t > .52) { D.m.visible = false; D.fase = null; D.sig = R(70, 150); E.baja(6); }
+  }
+
+  // ---- La Interferencia: mientras chirría el walkie, no mires atrás ----
+  function interferencia(dt) {
+    const I = E.I, H = G.H; if (!I.fase) { if ((I.sig -= dt * (E.cordura < 40 ? 1.5 : 1)) > 0 || !tranquilo() || !H.walkie) return; I.fase = 'sube'; I.t = 0; I.yaw = j.yaw; I.p = Math.floor(j.paso); I.d = 5; I.tr = 1; I.dura = R(8, 11); I.veces++; Sonido.toca('mal', { v: .25, r: .5 }); G.dice(null, [H.inter ? 'Interferencia. No mires atrás.' : 'El walkie chirría solo. La norma siete: con interferencia, no mires atrás.']); H.inter = (H.inter || 0) + 1; return; }
+    I.t += dt; MO.sig = Math.max(MO.sig, 12); if (PL.enViaje() || G.hayCaza || H.gen) { acabaI(); return; }
+    if (I.fase === 'sube') { Sonido.pon('estatica', lim(I.t / 1.6, 0, 1) * .55); I.yaw += lim(gira(j.yaw - I.yaw), -dt * 2.5, dt * 2.5); if (I.t > 1.8) { I.fase = 'dura'; I.t = 0; } return; }
+    if (I.fase === 'dura') {
+      Sonido.pon('estatica', .4 + Math.random() * .2); I.d = lim(5 - I.t / I.dura * 4.2, .8, 5); I.yaw += lim(gira(j.yaw - I.yaw), -dt * .55, dt * .55); const n = Math.floor(j.paso); if (n !== I.p) { I.p = n; pisa(I.d, .2, 1); } if ((I.tr -= dt) <= 0) { I.tr = R(1.7, 2.6); const [x, z] = detras(I.d); Sonido.toca('jadeo', { x, z, y: 1.7, ref: 1.6, r: .62, v: 1.1 }); }
+      if (Math.abs(gira(j.yaw - I.yaw)) > 1.75 && !j.escondido) { // ha mirado
+        let q = null; for (const d of [.72, .85, .62, 1]) { const [x, z] = delante(d, 0); if (M.hueco(x, z, .16)) { q = [x, z]; break; } } q ||= delante(.6, 0); cara.scale.setScalar(1.12); cara.position.set(q[0], j.alto + .13 - cara.geometry.boundingBox.max.y * 1.12, q[1]); cara.rotation.y = Math.atan2(j.x - q[0], j.z - q[1]); cara.visible = true; j.pitch = 0; I.fase = 'cara'; I.t = 0; j.vx = j.vz = 0; Sonido.pon('estatica', 0); Sonido.toca('susto', { v: 1.1 }); Sonido.toca('grito', { v: .7, r: .8 }); G.tiembla(.8); return; }
+      if (I.t > I.dura || G.enSegura()) { E.corta = 0; Sonido.pon('estatica', 0); Sonido.corte(2.4); Sonido.toca('voz_sus_' + (Math.random() * 5 | 0), { solo: 1, en: 1.1, v: .5, pan: Math.random() < .5 ? -.8 : .8, r: .82 }); E.cordura = lim(E.cordura + 12, 0, 100); if (H.inter === 1) G.dice('Leo', ['Se ha ido. No sé qué era. Mejor no saberlo.']); acabaI(); } return; }
+    if (I.fase === 'cara' && I.t > .42) { cara.visible = false; G.apaga(1.1); Sonido.corte(1.4); E.baja(34); MO.hiere(cara.position.x, cara.position.z, 'Has mirado. Estaba justo ahí, a un palmo.'); acabaI(); }
+  }
+  const acabaI = () => { cara.visible = false; Sonido.pon('estatica', 0); E.I.fase = null; E.I.sig = R(170, 300); };
+
+  // ---- a veces el edificio entero se calla. A veces detrás viene algo y a veces no ----
+  function silencio(dt) { if (E.corta > 0 && (E.corta -= dt) <= 0) Sonido.corte(1.6); if ((E.tS -= dt) > 0) return; if (!tranquilo() || E.I.fase || E.C.n) { E.tS = 5; return; } E.tS = R(70, 140); Sonido.corte(R(1.8, 3.2)); if (Math.random() < .5) MO.sig = Math.min(MO.sig, R(2.5, 6)); }
+
+  E.mueve = dt => { cordura(dt); copia(dt); destello(dt); interferencia(dt); silencio(dt); if ((E.tG += dt) > 100) { E.tG = 0; G.baraja(32); } };
+  E.reaparece = () => { E.cordura = Math.max(E.cordura, 65); acabaI(); E.C.n = 0; E.C.sig = 50; E.D.fase = null; E.D.sig = 60; for (const m of [...figs, ...falsos]) m.visible = false; E.falso = null; };
+  E.nada = [cara, ...figs, ...falsos]; return E;
+}

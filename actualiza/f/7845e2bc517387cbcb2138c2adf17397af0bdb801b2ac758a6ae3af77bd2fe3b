@@ -1,0 +1,45 @@
+// Los que mandan más abajo: el Botones y, por fin, Don Baltasar.
+const Jefes = {
+  // se queda con el trozo que llega más arriba y tira los que salieron sueltos al cortar
+  unaPieza(g) {
+    const p = g.attributes.position, I = g.index ? [...g.index.array] : Array.from({ length: p.count }, (_, i) => i), M = new Map(), id = new Array(p.count), pa = []; const raiz = a => { while (pa[a] !== a) a = pa[a] = pa[pa[a]]; return a; };
+    for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4); if (!M.has(k)) { M.set(k, pa.length); pa.push(pa.length); } id[i] = M.get(k); }
+    for (let i = 0; i < I.length; i += 3) { const a = raiz(id[I[i]]); pa[raiz(id[I[i + 1]])] = a; pa[raiz(id[I[i + 2]])] = a; }
+    let y = -1e9, r = 0; for (const i of I) if (p.getY(i) > y) { y = p.getY(i); r = raiz(id[i]); } const l = []; for (let i = 0; i < I.length; i += 3) if (raiz(id[I[i]]) === r) l.push(I[i], I[i + 1], I[i + 2]); g.setIndex(l); g.clearGroups(); return g;
+  },
+  // normales nuevas y sin costuras: los puntos que caen en el mismo sitio comparten la suya
+  alisa(g) {
+    g.deleteAttribute('normal'); g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, M = new Map(), K = new Array(p.count);
+    for (let i = 0; i < p.count; i++) { const k = K[i] = Math.round(p.getX(i) * 2e4) + ',' + Math.round(p.getY(i) * 2e4) + ',' + Math.round(p.getZ(i) * 2e4); let a = M.get(k); if (!a) M.set(k, a = [0, 0, 0]); a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); }
+    for (let i = 0; i < p.count; i++) { const a = M.get(K[i]), l = Math.hypot(...a); l > 1e-6 ? n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l) : n.setXYZ(i, 0, 1, 0); } return g;
+  },
+  // copia una malla con su ropa y la estira sin perder los materiales; pinta(color, material, x, y, z) la tiñe
+  estira(n, f, pinta) {
+    const a = Modelos.geo[n], g = a.clone(); g.userData = { ...a.userData }; const p = g.attributes.position, v = new THREE.Vector3(), k = new THREE.Color(), mats = [].concat(g.userData.m?.split ? g.userData.m.split(',') : g.userData.m || 'piel'); if (g.attributes.color) g.setAttribute('color', g.attributes.color.clone()); const c = g.attributes.color, de = new Array(p.count).fill(0), I = g.index; g.groups.forEach(q => { for (let i = q.start; i < q.start + q.count; i++) de[I ? I.getX(i) : i] = q.materialIndex; });
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (pinta && c) { k.setRGB(c.getX(i), c.getY(i), c.getZ(i)); pinta(k, mats[de[i]] || mats[0], v.x, v.y, v.z); c.setXYZ(i, k.r, k.g, k.b); } f(v); p.setXYZ(i, v.x, v.y, v.z); } this.alisa(g); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  },
+  prepara() {
+    if (Modelos.geo.m_balta) return; for (const n of CRIATURAS) Modelos.geo['m_' + n] = Modelos.geo['b_' + n] = Modelos.geo['c_' + n]; const S = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, pon = (n, g) => { Modelos.geo['m_' + n] = Modelos.geo['b_' + n] = g; }, gris = k => k.r * .3 + k.g * .4 + k.b * .3, rojo = new THREE.Color('#4a0906');
+    // Don Baltasar: más de dos metros de traje negro y porcelana
+    pon('balta', this.estira('m_traje', v => { const c = S(1.38, 1.5, v.y); v.y = v.y * 1.24 + c * .1; const w = 1 + .1 * S(1.1, 1.32, v.y / 1.24) * (1 - c); v.x *= .98 * w; v.z *= .94; }, (k, m, x, y) => { const u = gris(k); if (m === 'piel') k.setRGB(.5, .47, .42).multiplyScalar(.75 + u * .3); else if (m === 'cuero') k.setRGB(.05, .045, .05); else k.setRGB(u * .13 + .012, u * .1 + .008, u * .115 + .01); }));
+    // el Botones: chaquetilla roja y poca estatura
+    pon('botones', this.estira('m_traje', v => { v.y *= .93; v.x *= .95; }, (k, m) => { const u = gris(k); if (m === 'piel') k.multiplyScalar(.52); else if (m === 'tela') k.setRGB(u * .75 + .05, u * .12, u * .1); else if (m === 'vaquero') k.setRGB(u * .16, u * .14, u * .16); }));
+    // un brazo suelto con el hombro en el origen, para los que tienen de más
+    { const g = Huesos.corta('m_desnudo5', (x, y) => x > .165 && y > .6 && y < 1.42), p = g.attributes.position; let t = -9, X = 0, Z = 0, n = 0; for (let i = 0; i < p.count; i++) t = Math.max(t, p.getY(i)); for (let i = 0; i < p.count; i++) if (p.getY(i) > t - .06) { X += p.getX(i); Z += p.getZ(i); n++; } g.translate(-X / n, -t + .03, -Z / n); this.unaPieza(g); const c = g.attributes.color, k = new THREE.Color(); if (c) for (let i = 0; i < p.count; i++) { const y = -p.getY(i), m = Math.max(0, Math.min(1, (y - .3) / .35)), u = c.getX(i) * .3 + c.getY(i) * .4 + c.getZ(i) * .3; k.setRGB(u * .6, u * .55, u * .47).lerp(rojo, m * m * .7); c.setXYZ(i, k.r, k.g, k.b); } g.computeBoundingSphere(); this.gBrazo = g; let Y = 0, q = 0; for (const i of g.index.array) if (p.getY(i) < Y) { Y = p.getY(i); q = i; } this.punta = [p.getX(q), Y - .11, p.getZ(q)]; }
+  },
+  brazo(e = 1.2) { const m = new THREE.Mesh(this.gBrazo, Modelos.mat('piel')); m.scale.setScalar(e); m.castShadow = true; m.rotation.order = 'YZX'; return m; },
+  mat(c, r = .5, me = 0, e) { return new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: me, emissive: e || '#000', emissiveIntensity: e ? 1 : 0 }); },
+  pieza(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; },
+  torno(l, s = 28) { return new THREE.LatheGeometry(l.map(q => new THREE.Vector2(...q)), s); },
+  chistera(e = 1) { const g = new THREE.Group(), n = this.mat('#0c0b0d', .38), c = this.mat('#5a1420', .5); g.add(this.pieza(this.torno([[0, .27], [.112, .27], [.118, .262], [.104, .13], [.102, .02], [.108, .004], [.17, .014], [.182, .026], [.176, .006], [.1, -.006], [0, -.004]]), n, 0, 0, 0), this.pieza(new THREE.CylinderGeometry(.1045, .1045, .036, 28, 1, true), c, 0, .034, 0)); g.scale.setScalar(e); return g; },
+  // lo que lleva puesto cada uno se cuelga del grupo, así sale también en la cara de la muerte
+  viste(m) {
+    const g = m.g, P = (...a) => { const q = this.pieza(...a); g.add(q); return q; }, laton = this.mat('#c39a4e', .3, .85), b = m.a.geometry.boundingBox, alto = b.max.y * m.a.scale.y; m.brazos = [];
+    if (m.nombre === 'balta') { const h = this.chistera(1.08); h.position.set(0, alto - .075, .02); h.rotation.z = -.05; g.add(h); m.sombrero = h; P(new THREE.IcosahedronGeometry(.032, 1), this.mat('#8a1220', .7), .1, 1.66, .15); // clavel
+      const y0 = 1.72; for (let i = 0; i < 6; i++) { const s = i % 2 ? -1 : 1, k = i >> 1, q = this.brazo(1.45); q.position.set(s * (.15 - k * .015), y0 - k * .15, -.1); q.visible = false; g.add(q); m.brazos.push(q); q.userData = { s, k }; } }
+    if (m.nombre === 'botones') { P(this.torno([[0, .07], [.078, .07], [.082, .064], [.08, 0]]), this.mat('#8a1a1a', .7), .015, alto - .05, 0, 0, 0, -.12); P(new THREE.TorusGeometry(.081, .004, 6, 24), laton, .015, alto - .045, 0, PI / 2 - .02); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) P(new THREE.SphereGeometry(.011, 10, 8), laton, s * .05, 1.0 + i * .085, .135 - i * .004);
+      const ll = m.llave = new THREE.Group(), k = Piezas.llave('#d9b04a', '213', '#7a1a1a'); k.scale.setScalar(1.6); ll.add(k); ll.position.set(0, 1.2, -.2); ll.rotation.x = -PI / 2; g.add(ll); }
+    return m;
+  },
+  mueveBrazos(m, t, abre = 1) { for (const q of m.brazos) { const { s, k } = q.userData; q.rotation.set(-.5 * abre + Math.sin(t * 2.1 + k * 1.7 + s) * .16 * abre, 0, s * ((1.05 + k * -.42) * abre + Math.sin(t * 1.6 + k * 2.2) * .1)); } },
+};

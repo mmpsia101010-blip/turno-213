@@ -1,0 +1,113 @@
+// Carga de modelos de Blender y materiales envejecidos.
+const DATOS = [];
+const azar = (() => { let s = 7; const f = () => (s = (s * 16807) % 2147483647) / 2147483647; f.semilla = n => { s = n; }; f.lee = () => s; return f; })();
+const entre = (a, b) => a + azar() * (b - a), elige = l => l[Math.floor(azar() * l.length)];
+
+const Modelos = {
+  geo: {}, mats: {},
+  abre() {
+    for (const [ind, b64] of DATOS) {
+      const s = atob(b64), B = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) B[i] = s.charCodeAt(i); const b = B.buffer;
+      for (const n in ind) {
+        const d = ind[n], v = d.v; let o = d.o; const toma = (T, k) => { const a = new T(b, o, k); o += k * T.BYTES_PER_ELEMENT; o += (4 - o % 4) % 4; return a; };
+        const p = toma(Uint16Array, v * 3), nn = toma(Int8Array, v * 3), c = toma(Uint8Array, v * 3), u = toma(Int16Array, v * 2), i = toma(d.g4 ? Uint32Array : Uint16Array, d.i), hi = d.h && toma(Uint8Array, v * 4), hw = d.h && toma(Uint16Array, v * 4);
+        const P = new Float32Array(v * 3), C = new Float32Array(v * 3), U = new Float32Array(v * 2); for (let k = 0; k < v * 3; k++) { P[k] = p[k] * d.e + d.min[k % 3]; C[k] = (c[k] / 255) ** 2.2; } for (let k = 0; k < v * 2; k++) U[k] = u[k] / 4096;
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(i, 1));
+        d.g.forEach(([m, a, k], q) => g.addGroup(a, k, q)); g.computeBoundingSphere(); g.computeBoundingBox(); g.userData.m = d.g.map(x => x[0]); if (d.h) { g.setAttribute('skinIndex', new THREE.BufferAttribute(hi, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(hw, 4, true)); g.userData.h = d.h; } this.geo[n] = g;
+      }
+    } DATOS.length = 0;
+  },
+  mat(n) { return Array.isArray(n) ? n.map(x => this.mat(x)) : this.mats[n] ||= haceMaterial(n); },
+  // versión para verla de lejos: junta los puntos cercanos que miran al mismo lado y quita los triángulos que se quedan en nada
+  ligera(g) {
+    if (g.userData.li) return g.userData.li; const I = g.index, P = g.attributes.position, N = g.attributes.normal, n = I ? I.count : P.count; if (n < 1500 || g.userData.h || !N) return g.userData.li = g;
+    if (!g.boundingSphere) g.computeBoundingSphere(); const s = Math.min(.07, Math.max(.014, g.boundingSphere.radius * .085)), rep = new Map(), a = new Int32Array(P.count), celda = new Float64Array(P.count); for (let i = 0; i < P.count; i++) { const c = (Math.floor(P.getX(i) / s) + 2048) * 16777216 + (Math.floor(P.getY(i) / s) + 2048) * 4096 + Math.floor(P.getZ(i) / s) + 2048, k = c * 8 + (N.getX(i) > 0) + (N.getY(i) > 0) * 2 + (N.getZ(i) > 0) * 4; celda[i] = c; if (!rep.has(k)) rep.set(k, i); a[i] = rep.get(k); }
+    const L = new THREE.BufferGeometry(), out = [], gr = g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]; for (const q of gr) { const de = out.length, ya = new Set(); for (let t = q.start; t < Math.min(q.start + q.count, n); t += 3) { const [x, y, z] = [0, 1, 2].map(d => I ? I.getX(t + d) : t + d), A = celda[x], B = celda[y], C = celda[z]; if (A === B || B === C || A === C) continue; const u = a[x], v = a[y], w = a[z], k = u * 4e10 + v * 2e5 + w; if (ya.has(k)) continue; ya.add(k); out.push(u, v, w); } if (g.groups.length) L.addGroup(de, out.length - de, q.materialIndex); }
+    if (out.length > n * .75 || !out.length) return g.userData.li = g; for (const k in g.attributes) L.setAttribute(k, g.attributes[k]); L.setIndex(out); L.boundingSphere = g.boundingSphere; L.boundingBox = g.boundingBox; L.userData = { m: g.userData.m }; return g.userData.li = L;
+  },
+  malla(n) { const g = this.geo[n]; if (g.userData.h) return this.conHuesos(g); const m = new THREE.Mesh(g, this.mat(g.userData.m)); m.castShadow = m.receiveShadow = true; return m; },
+  // malla con esqueleto: cada hueso guarda dónde descansa
+  conHuesos(g) {
+    const m = new THREE.SkinnedMesh(g, this.mat(g.userData.m)), H = g.userData.h, B = H.map(([n, p, ...q]) => { const b = new THREE.Bone(); b.name = n; b.position.set(...q); if (p >= 0) b.position.sub(new THREE.Vector3(...H[p].slice(2))); b.userData.r = b.position.clone(); return b; });
+    H.forEach(([, p], i) => (p < 0 ? m : B[p]).add(B[i])); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(B)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
+  },
+};
+
+// textura, metros que ocupa, relieve, rugosidad, metal, vejez (cuánta mugre coge)
+const FICHAS = {
+  suelo: ['suelo', 2.4, .8, .75, 0, .45], pared: ['pared', 3.2, .9, 1, 0, .8], techo: ['techo', 1.2, .8, 1, 0, .5], moqueta: ['moqueta', 1.5, 1, 1, 0, .9], ladrillo: ['ladrillo', 2.4, 1.2, 1, 0, .8], persiana: ['persiana', 2, 1, .9, .55, .8], papelp: ['papel', 1.6, .6, 1, 0, .7], hormigon: ['hormigon', 1.6, 1, 1, 0, .9],
+  tela: ['tela', .16, .8, 1, 0, .55], vaquero: ['vaquero', .16, 1, 1, 0, .5], lona: ['lona', .22, .9, .95, 0, .6], velo: ['tela', .12, .4, 1, 0, .5], carne: ['carne', .34, .6, 1, 0, .22], trapo: ['tela', .16, .9, 1, 0, .8], negro: [null, 1, 0, 1, 0, 0], colmillo: ['carne', .2, .25, .55, 0, .3], cuerno: ['cuero', .12, .9, .7, 0, .35], piel: ['piel', .75, .7, 1, 0, .5], cuero: ['cuero', .3, .7, .95, 0, .7], metal: ['metal', .8, .6, 1, .85, .9], laton: ['metal', .6, .6, 1, .85, .9],
+  laca: ['piel', .9, .35, .32, .25, .35], plastico: ['piel', 1.3, .3, 1.5, 0, .8], goma: ['cuero', .25, .5, 1.5, 0, .9], madera: ['madera', .9, .9, 1, 0, .85], laminado: ['pared', 1.8, .3, .55, 0, .9], pintura: ['pintura', 1.5, 1, 1, .15, .8], esmalte: ['piel', .9, .35, .6, .05, .75], oxido: ['oxido', .4, 1.2, 1, .3, .4], papel: ['pared', 1.1, .3, 1, 0, .8], hoja: ['cuero', .1, .6, 1.2, 0, .3], pantalla: ['tela', .2, .6, 1, 0, .9], cristal: [null, 1, 0, .12, .2, .5], ajeno: [null, 1, 0, .82, .06, .75], comida: ['comida', 1, 1, 1, 0, .5], cereal: [null, 1, 0, .62, 0, .55], liso: [null, 1, 0, .6, 0, .6],
+};
+const Imagenes = {};
+function cargaImagenes(avisa) {
+  const n = [...new Set(Object.values(FICHAS).map(f => f[0]).filter(Boolean))].flatMap(x => [x + '_c', x + '_n', x + '_r']).concat('retratos'); let k = 0;
+  return Promise.all(n.map(x => new Promise((ok, mal) => { const i = new Image(); i.onload = () => { Imagenes[x] = i; avisa(++k / n.length); ok(); }; i.onerror = () => mal(new Error('Falta tex/' + x)); i.src = `tex/${x}.jpg`; })));
+}
+let texMugre;
+function haceMugre() { // cuatro ruidos repetibles en un solo mapa
+  const S = 256, d = new Uint8Array(S * S * 4), capa = (o, oct, p) => { const q = oct.map(f => Float32Array.from({ length: f * f }, () => azar())); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let v = 0, t = 0; oct.forEach((f, i) => { const u = x / S * f, w = y / S * f, a = Math.floor(u), b = Math.floor(w), e = u - a, h = w - b, E = e * e * (3 - 2 * e), H = h * h * (3 - 2 * h), g = q[i], G = (m, n) => g[(n % f) * f + m % f], k = p ** i; v += k * ((G(a, b) * (1 - E) + G(a + 1, b) * E) * (1 - H) + (G(a, b + 1) * (1 - E) + G(a + 1, b + 1) * E) * H); t += k; }); d[(y * S + x) * 4 + o] = v / t * 255; } };
+  capa(0, [4, 8, 16, 32, 64], .6); capa(1, [32, 64, 128], .8); capa(2, [3, 6, 24, 96], .55); capa(3, [128, 256], .9);
+  texMugre = new THREE.DataTexture(d, S, S); texMugre.wrapS = texMugre.wrapT = THREE.RepeatWrapping; texMugre.minFilter = THREE.LinearMipmapLinearFilter; texMugre.magFilter = THREE.LinearFilter; texMugre.generateMipmaps = true; texMugre.needsUpdate = true;
+}
+function haceMaterial(n) {
+  const [t, tam, rel, rug, metal, viejo] = FICHAS[n] || FICHAS.liso, tex = (s, srgb) => { if (!t) return null; const x = new THREE.Texture(Imagenes[`${t}_${s}`]); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(1 / tam, 1 / tam); x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; x.needsUpdate = true; return x; };
+  const m = new THREE.MeshStandardMaterial({ map: tex('c', 1), normalMap: tex('n'), roughnessMap: tex('r'), roughness: rug, metalness: metal, vertexColors: true, side: ['tela', 'vaquero', 'lona', 'velo', 'hoja', 'pantalla', 'cuero', 'trapo'].includes(n) ? THREE.DoubleSide : THREE.FrontSide }); m.normalScale.set(rel, rel);
+  if (n === 'velo') { m.transparent = true; m.opacity = .72; } if (n === 'pantalla') { m.emissive.set('#5a3a16'); m.emissiveIntensity = .5; }
+  if (n === 'cereal') { m.map = Ajenos.cereales(); m.color.set('#c9c2b2'); }
+  if (n === 'ajeno') { m.map = Ajenos.atlas(); m.color.set('#c9c2b2'); m.side = THREE.DoubleSide; }
+  if (n === 'luna') { m.transparent = true; m.opacity = .5; m.depthWrite = false; m.envMapIntensity = 1.6; }
+  return envejece(m, viejo, n, tam);
+}
+// Dos años de abandono: polvo sobre lo horizontal, humedad, churretes y amarilleo, distintos en cada objeto.
+function envejece(m, viejo, n = '', tam = 1) {
+  m.onBeforeCompile = s => {
+    s.uniforms.mugre = { value: texMugre }; s.uniforms.viejo = { value: viejo };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundo;varying vec3 vNorM;varying float vSuerte;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          mat4 mM=modelMatrix*instanceMatrix;
+        #else
+          mat4 mM=modelMatrix;
+        #endif
+        vMundo=${['carne', 'trapo', 'colmillo', 'cuerno', 'negro'].includes(n) ? 'position' : n === 'piel' || n === 'tela' ? '(mat3(mM)*position)+mM[3].xyz' : '(mM*vec4(position,1.)).xyz'};vNorM=mat3(mM)*normal;vSuerte=${['carne', 'trapo', 'colmillo', 'cuerno', 'negro'].includes(n) ? '.45' : 'fract(sin(dot(mM[3].xz,vec2(12.9,78.2)))*437.5)'};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D mugre;uniform float viejo;varying vec3 vMundo;varying vec3 vNorM;varying float vSuerte;float polvoG=0.,mojadoG=0.,hondoG=0.;vec2 plG=vec2(0.);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {vec3 nw=normalize(vNorM);vec3 pm=vMundo+vSuerte*3.;vec2 pl=abs(nw.y)>.6?pm.xz:(abs(nw.x)>abs(nw.z)?pm.zy:pm.xy);
+        vec4 a=texture2D(mugre,pl*.21),b=texture2D(mugre,pl*1.3+.37);float edad=viejo*(.55+vSuerte*.9);plG=pl;diffuseColor.rgb*=1.-hondoG*.45;
+        float hum=smoothstep(.50,.72,a.r*.72+b.g*.3)*edad;float chur=smoothstep(.56,.74,texture2D(mugre,vec2(pl.x*1.7,pl.y*.09)).r)*(1.-abs(nw.y))*edad;
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.98,.90,.72),edad*.55);diffuseColor.rgb*=.86+b.g*.28;
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.34,.27,.19),clamp(hum*.72+chur*.5,0.,.85));
+        polvoG=smoothstep(.35,.95,nw.y)*(.35+a.b*.9)*edad*smoothstep(-.3,.5,b.a);polvoG=clamp(polvoG+hum*.12,0.,.8);
+        ${n === 'comida' ? '{vec3 q=vMundo*3.1+vSuerte*7.;float g=dot(diffuseColor.rgb,vec3(.3,.59,.11)),m=smoothstep(.50,.66,texture2D(mugre,q.xy+q.zx*.6).r*.7+texture2D(mugre,q.zy*3.).g*.3);diffuseColor.rgb=mix(vec3(g),diffuseColor.rgb,.62)*vec3(.70,.60,.47);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.032,.02),m*.72);float h=smoothstep(.62,.72,texture2D(mugre,q.yx*1.3+.4).b)*step(.35,vSuerte);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.34,.27)*(.6+b.b*.8),h*.7);}' : ''}${n === 'suelo' || n === 'hormigon' ? 'mojadoG=smoothstep(.93,.99,nw.y)*smoothstep(.56,.68,texture2D(mugre,pl*.075+.21).r*.75+b.r*.25);polvoG*=1.-mojadoG;diffuseColor.rgb*=1.-mojadoG*.45;' : ''}diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.265,.225),polvoG*.8);}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.97,polvoG),.07,mojadoG);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-polvoG;');
+    Realismo.material(s, n, tam);
+  }; m.customProgramCacheKey = () => 'viejo' + n; return m;
+}
+
+// ---------- carteles y papeles ----------
+function lienzo(w, h, dibuja) { const c = document.createElement('canvas'); c.width = w; c.height = h; dibuja(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+function manchas(g, w, h, n, color, max) { for (let i = 0; i < n; i++) { const x = azar() * w, y = azar() * h, r = entre(max * .2, max), d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, color); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(x - r, y - r, r * 2, r * 2); } }
+function logo(g, x, y, r, color) { // un amanecer... que también parece un ojo
+  g.save(); g.translate(x, y); g.strokeStyle = g.fillStyle = color; g.lineWidth = r * .1; g.lineCap = 'round'; g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 1.05, r, 0); g.quadraticCurveTo(0, r * .75, -r, 0); g.stroke(); g.beginPath(); g.arc(0, -r * .08, r * .29, 0, 7); g.fill();
+  for (let i = -2; i <= 2; i++) { const a = -Math.PI / 2 + i * .42; g.beginPath(); g.moveTo(Math.cos(a) * r * .85, Math.sin(a) * r * .85); g.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12); g.stroke(); } g.restore();
+}
+function cartel(texto, color, o = {}) {
+  const { fondo = '#0b0f11', sub = '', w = 1024, h = 192 } = o; return lienzo(w, h, g => { g.fillStyle = fondo; g.fillRect(0, 0, w, h); let t = h * .58; g.font = `${t}px Righteous,sans-serif`; while (g.measureText(texto).width > w * .92) g.font = `${t -= 4}px Righteous,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const y = sub ? h * .4 : h * .54; g.shadowColor = color; g.shadowBlur = 24; g.fillStyle = color; g.fillText(texto, w / 2, y); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText(texto, w / 2, y); if (sub) { g.font = `700 ${h * .17}px Nunito,sans-serif`; g.fillStyle = color; g.fillText(sub, w / 2, h * .82); } });
+}
+function poster(tipo) {
+  return lienzo(512, 724, (g, w, h) => { g.textAlign = 'center'; const T = (t, y, f, c, m = w - 40) => { g.font = f; g.fillStyle = c; g.fillText(t, w / 2, y, m); };
+    if (tipo === 'rebajas') { g.fillStyle = '#c23f2d'; g.fillRect(0, 0, w, h); g.fillStyle = '#e8bf8c'; g.beginPath(); g.arc(w / 2, h * .53, 200, 0, 7); g.fill(); T('REBAJAS', 120, '84px Righteous', '#f4ead8'); T('-70%', h * .59, '150px Righteous', '#97201a'); T('Hasta agotar existencias', h - 44, '800 32px Nunito', '#f4ead8'); }
+    else if (tipo === 'sara') { g.fillStyle = '#ddd5c2'; g.fillRect(0, 0, w, h); T('DESAPARECIDA', 88, '66px Righteous', '#8f1c1c'); Retratos.pon(g, 0, 96, 118, 320, 372, '', 'viejo', { s: 2 }); g.strokeStyle = '#3a2a22'; g.lineWidth = 3; g.strokeRect(96, 118, 320, 372); T('SARA', 556, '64px Righteous', '#231f1c'); T('Vista por última vez aquí', 606, '700 32px Nunito', '#231f1c'); T('Llevaba una chaqueta amarilla', 648, '700 32px Nunito', '#231f1c'); }
+    else if (tipo === 'normas') { g.fillStyle = '#d8d0b8'; g.fillRect(0, 0, w, h); T('PERSONAL', 76, '58px Righteous', '#1f3b40'); g.textAlign = 'left'; g.font = '700 27px Nunito'; ['1. Cuente los maniquíes al entrar.', '2. Cuéntelos al salir.', '3. Si sobra uno, no diga nada.', '4. Si falta uno, no se dé la vuelta.', '5. A la novia no se la mira.', '6. Los relojes no se arreglan.', '7. Don Baltasar nunca baja.', '    Si baja, no es él.'].forEach((t, i) => { g.fillStyle = i > 5 ? '#8f1c1c' : '#26211c'; g.fillText(t, 34, 150 + i * 64, w - 60); }); }
+    else if (tipo === 'luna') { Retratos.pon(g, 5, 0, 0, w, h, 'flash', 'sepia', { s: 1 }); const d = g.createLinearGradient(0, 0, 0, h); d.addColorStop(0, 'rgba(58,18,48,.92)'); d.addColorStop(.3, 'rgba(120,40,84,.35)'); d.addColorStop(.7, 'rgba(150,50,86,.3)'); d.addColorStop(1, 'rgba(70,16,44,.9)'); g.fillStyle = d; g.fillRect(0, 0, w, h); T('Moda Luna', 96, '74px Pacifico', '#ffe3d6'); T('esta temporada, quédate', h - 46, '34px Pacifico', '#ffe3d6'); }
+    else if (tipo === 'zapato') { g.fillStyle = '#e4d6b4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#6e1f1b'; g.lineWidth = 6; g.strokeRect(26, 26, w - 52, h - 52); g.fillStyle = '#6e1f1b'; g.fillRect(26, h * .22, w - 52, h * .4); Marcas.zapatoFeliz(g, w / 2, h * .42, 2.1, '#e4d6b4', '#6e1f1b'); T('Zapato Feliz', 118, '78px "Abril Fatface"', '#6e1f1b'); T('Dos pares al precio de uno', h * .71, '600 34px "Josefin Sans"', '#3b3a2c'); T('Suela de cuero cosida a mano', h * .77, '400 28px "Josefin Sans"', '#3b3a2c'); T('Los dejaron aquí 212 clientes', h - 64, '30px "Special Elite"', '#6e1f1b'); }
+    else if (tipo === 'caballero' || tipo === 'caballero2') { const b = tipo === 'caballero2'; g.fillStyle = '#d9ccb0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#4a3a28'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); Retratos.pon(g, b ? 21 : 4, 66, 130, 380, 470, 'borrada', 'sepia', { s: 3 }); g.strokeRect(66, 130, 380, 470); T(b ? 'A MEDIDA' : 'CABALLERO', 106, '700 58px Cinzel', '#33261a'); T(b ? 'Sabemos la suya' : 'Desde 1961', 652, '600 36px Cinzel', '#33261a'); }
+    else if (tipo === 'vaquero') { g.fillStyle = '#c9a56c'; g.fillRect(0, 0, w, h); manchas(g, w, h, 14, 'rgba(110,60,20,.4)', 190); T('SE BUSCA', 120, '88px Rye', '#3a1c0c'); Retratos.pon(g, 24, 110, 150, 292, 350, 'quemada', 'sepia'); g.strokeStyle = '#3a1c0c'; g.lineWidth = 5; g.strokeRect(110, 150, 292, 350); T('VAQUEROS', 572, '58px Rye', '#3a1c0c'); T('desde 19,77', 640, '46px Rye', '#7a2a14'); }
+    else if (tipo === 'peque') { g.fillStyle = '#7cc4b4'; g.fillRect(0, 0, w, h); [[12, 0, '#e8574c'], [13, 0, '#f0b335'], [12, 1, '#3f7f9c'], [13, 1, '#6fa04c']].forEach(([n, v, c], i) => { const x = 36 + (i % 2) * 226, y = 200 + (i >> 1) * 218; g.fillStyle = c; g.fillRect(x - 9, y - 9, 232, 220); Retratos.pon(g, n, x, y, 214, 202, v ? 'movida' : 'borrada', 'viejo', { v, s: i }); }); T('Peque Moda', 110, '700 74px Fredoka', '#fff6e0'); T('¿Cuántos amigos ves?', 176, '600 40px Fredoka', '#1f4f4a'); T('Cuenta otra vez.', h - 50, '600 40px Fredoka', '#fff6e0'); }
+    else if (tipo === 'novias') { g.fillStyle = '#e6dad0'; g.fillRect(0, 0, w, h); Retratos.pon(g, 26, 76, 160, 360, 400, null, 'sepia'); g.strokeStyle = '#a8806a'; g.lineWidth = 4; g.strokeRect(76, 160, 360, 400); Marcas.rosa(g, 256, 590, 46, '#a8806a'); T('Novias Rosal', 128, '100px "Great Vibes"', '#7a4f45'); T('Para siempre', 694, '56px "Great Vibes"', '#7a4f45'); }
+    else if (tipo === 'menu') { g.fillStyle = '#2a0c08'; g.fillRect(0, 0, w, h); T('HOY', 100, '80px Bungee', '#ffc24a'); ['Sopa de la casa', 'Guiso de turno', 'Pan de ayer', 'Postre de siempre'].forEach((t, i) => { g.textAlign = 'left'; g.font = '700 40px Nunito'; g.fillStyle = '#f4e4c8'; g.fillText(t, 50, 210 + i * 92); g.fillStyle = '#ff6a40'; g.fillText('2,12', 390, 210 + i * 92); }); g.textAlign = 'center'; T('Servimos toda la noche', 620, '700 36px Nunito', '#ffc24a'); }
+    else { g.fillStyle = '#0f343b'; g.fillRect(0, 0, w, h); logo(g, w / 2, 290, 172, '#e39a66'); T('GRAN AURORA', 530, '62px Righteous', '#ecd2b4'); T('Siempre te estamos viendo', 590, '700 34px Nunito', '#ecd2b4'); T('sonreír', 632, '700 34px Nunito', 'rgba(236,210,180,.45)'); }
+    manchas(g, w, h, 9, 'rgba(45,30,16,.45)', 170); manchas(g, w, h, 5, 'rgba(10,8,6,.4)', 90); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(azar() * w, 0); g.lineTo(azar() * w, h); g.stroke(); } });
+}

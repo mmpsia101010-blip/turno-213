@@ -1,0 +1,36 @@
+// Pilas de repuesto: el centro va dejando alguna por delante para que lo normal sea llevar dos encima.
+// Se ganan con el tiempo de juego, no con lo que gastas: si dejas la linterna encendida sin parar, te quedas corto.
+function Reserva(G) {
+  const R = {}, { j, mundo: M, cosas } = G, H = new Proxy({}, { get: (_, k) => G.H[k], set: (_, k, v) => { G.H[k] = v; return true; } });
+  // holgura: cuánto tarda en ganarse una pila respecto a lo que dura encendida · lleva: cuántas quiere que tengas · socorro: segundos a oscuras y sin nada hasta que aparece una
+  const REGLA = { facil: { holgura: .65, lleva: 2, socorro: 15 }, normal: { holgura: .85, lleva: 2, socorro: 40 }, dificil: { holgura: 1.05, lleva: 2, socorro: 80 }, eterno: { holgura: 1.45, lleva: 1, socorro: 1e9 } };
+  const regla = () => REGLA[Partidas.dif] || REGLA.normal, dura = () => 55 / DIF.pila * regla().holgura; R.dura = dura;
+  const visitado = new Set(), trozo = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5); let campo = null, tMira = 0, aOscuras = 0, antes = null, mias = 0;
+  // tres cajas que se van reutilizando: lo normal es que haya dos esperando, y tres si vas sin ninguna
+  const cajas = [0, 1, 2].map(i => { const c = G.pilaEn(0, -9, 0, { id: 'rv' + i }); c.quitada = true; c.malla.visible = false; const usa = c.alUsar; c.alUsar = () => { usa(); mias++; G.olvida(c.id); apunta(); }; return c; });
+  const fuera = () => cajas.filter(c => !c.quitada), apunta = () => { H.rvP = fuera().map(c => [+c.x.toFixed(2), +c.z.toFixed(2)]); };
+  const deja = (x, z) => { const c = cajas.find(c => c.quitada); if (!c) return false; G.olvida(c.id); c.x = x; c.z = z; c.y = .035; c.quitada = false; c.malla.position.set(x, .035, z); c.malla.rotation.y = Math.random() * 6; c.malla.visible = true; apunta(); return true; };
+  const quita = c => { c.quitada = true; c.malla.visible = false; apunta(); };
+  // un hueco pegado a algo, a la vuelta de la esquina, mejor donde aún no has estado y siempre alcanzable
+  function busca() {
+    campo = M.campo(j.x, j.z, campo); const { C, nx, nz, ox, oz, libre } = M, ci = Math.floor((j.x - ox) / C), cj = Math.floor((j.z - oz) / C), zona = G.P.planta(); let mejor = null, nota = -1e9;
+    for (let v = 0; v < 900; v++) {
+      const I = ci + Math.round((Math.random() - .5) * 120), J = cj + Math.round((Math.random() - .5) * 120); if (I < 2 || J < 2 || I > nx - 3 || J > nz - 3) continue; const k = J * nx + I, d = campo[k]; if (!(d > 18 && d < 70)) continue;
+      const x = ox + (I + .5) * C, z = oz + (J + .5) * C; if (G.planta(x, z) !== zona || !M.hueco(x, z, .3) || M.ve(j.x, j.z, x, z) || cosas.some(c => !c.quitada && Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && c.tipo === 'pila')) continue;
+      const pegado = !libre[k + 1] + !libre[k - 1] + !libre[k + nx] + !libre[k - nx]; if (!pegado) continue; const n = (visitado.has(trozo(x, z)) ? 0 : 3) + Math.min(pegado, 2) - Math.abs(d - 34) / 25 + Math.random(); if (n > nota) { nota = n; mejor = [x, z]; }
+    }
+    return mejor;
+  }
+  R.busca = busca; R.deja = deja; R.fuera = fuera;
+  R.carga = () => { for (const c of cajas) { c.quitada = true; c.malla.visible = false; } for (const [x, z] of [...(H.rvP || [])]) if (Number.isFinite(x) && Number.isFinite(z)) deja(x, z); antes = null; aOscuras = 0; visitado.clear(); };
+  // al reaparecer se quitan las que hayan quedado lejos; las recogidas de verdad no vuelven
+  R.avanza = dt => {
+    Piezas.pulso(G.tiempo); if (!H.linterna) return; visitado.add(trozo(j.x, j.z));
+    H.rvS = Math.min(2.2, (H.rvS ?? .6) + dt / dura()); if (antes !== null && j.pilas > antes) H.rvS = Math.max(-1, H.rvS - (j.pilas - antes) + mias); antes = j.pilas; mias = 0;
+    aOscuras = j.pila < 10 && j.pilas === 0 ? aOscuras + dt : 0; if ((tMira -= dt) > 0) return; tMira = 2;
+    for (const c of fuera()) if (Math.hypot(c.x - j.x, c.z - j.z) > 32) { quita(c); H.rvS = Math.min(2.2, H.rvS + 1); }
+    if (G.P.planta() === 's2' || j.escondido || G.hayCaza?.()) return; const ya = fuera().length, sos = aOscuras > regla().socorro && !ya;
+    if (sos || H.rvS >= 1 && (j.pilas + ya < regla().lleva || !j.pilas && ya < regla().lleva + 1)) { const q = busca(); if (q) { deja(...q); H.rvS -= 1; if (sos) aOscuras = 0; } }
+  };
+  return R;
+}
